@@ -18,7 +18,7 @@ Este script está basado en `raid_tabernscript` pero adaptado para tiendas gener
 
 El script viene preconfigurado con 2 tiendas generales:
 
-1. **General Store Valentine** - Job: `vlstore` - Coordenadas: `-322.11, 803.78, 117.88`
+1. **General Store Valentine** - Job: `vlstore` - Blip: `-322.11, 803.78, 117.88` - Servicio: `-324.15, 802.80, 117.88`
 2. **General Store Rhodes** - Job: `rhstore` - Coordenadas: `1326.60, -1322.06, 77.89`
 
 ### Almacenes
@@ -48,7 +48,7 @@ Cada tienda crea automáticamente su propio trabajo con los siguientes rangos:
 
 ### Para Empleados
 
-1. **Entrar/Salir de Servicio**: Interactúa con el punto de servicio de la tienda correspondiente
+1. **Entrar/Salir de Servicio**: En `-324.15, 802.80, 117.88` (Valentine)
 2. **Anunciar Estado**: Usa el comando `generalstore_menu` para abrir/cerrar la tienda
 3. **Acceder a Almacenes**: Interactúa con los puntos de almacén en cada tienda
 4. **Usar Crafteo**: Interactúa con el punto de crafteo (solo Valentine por ahora)

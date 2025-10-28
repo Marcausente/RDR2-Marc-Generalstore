@@ -7,7 +7,7 @@ Config.GeneralStores = {
         jobName = 'vlstore',
         enabled = true,
         blip = vector3(-322.11, 803.78, 117.88),
-        servicePoint = vector3(-322.11, 803.78, 117.88),
+        servicePoint = vector3(-324.15, 802.80, 117.88),
         radius = 2.0,
     },
     {
@@ -75,17 +75,5 @@ Config.Storage = {
         maxWeight = 100000,
         slots = 50,
         jobName = 'rhstore',
-    },
-}
-
--- Configuración de puntos de crafteo
-Config.CraftingPoints = {
-    {
-        name = 'Valentine Punto de Crafteo',
-        coords = vector3(-325.90, 797.73, 117.88),
-        radius = 2.0,
-        jobName = 'vlstore',
-        enabled = true,
-        craftingType = 'generalstore',
     },
 }

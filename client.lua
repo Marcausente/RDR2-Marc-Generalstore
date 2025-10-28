@@ -152,6 +152,15 @@ CreateThread(function()
     -- Crear zonas de almacenes
     if Config.Storage then
         for storageIndex, storage in pairs(Config.Storage) do
+            -- Buscar el índice de la tienda correspondiente
+            local storeIndex = nil
+            for i, store in pairs(Config.GeneralStores) do
+                if store.jobName == storage.jobName then
+                    storeIndex = i
+                    break
+                end
+            end
+            
             local id = exports.ox_target:addSphereZone({
                 coords = vec3(storage.coords.x, storage.coords.y, storage.coords.z),
                 radius = storage.radius or 1.5,
@@ -163,10 +172,10 @@ CreateThread(function()
                         label = 'Acceder a ' .. storage.name,
                         distance = (storage.radius or 1.5) + 0.5,
                         onSelect = function()
-                            openStorage(storage.stashName, storage.name, storageIndex)
+                            openStorage(storage.stashName, storage.name, storeIndex)
                         end,
                         canInteract = function()
-                            return isCorrectJob(storageIndex)
+                            return storeIndex and isCorrectJob(storeIndex)
                         end,
                     },
                 },
@@ -175,33 +184,8 @@ CreateThread(function()
         end
     end
     
-    -- Crear zonas de crafteo
-    if Config.CraftingPoints then
-        for craftingIndex, crafting in pairs(Config.CraftingPoints) do
-            if crafting.enabled then
-                local id = exports.ox_target:addSphereZone({
-                    coords = vec3(crafting.coords.x, crafting.coords.y, crafting.coords.z),
-                    radius = crafting.radius or 2.0,
-                    debug = false,
-                    options = {
-                        {
-                            name = ('marc_generalstores:crafting:%s'):format(craftingIndex),
-                            icon = 'fa-solid fa-hammer',
-                            label = 'Usar ' .. crafting.name,
-                            distance = (crafting.radius or 2.0) + 0.5,
-                            onSelect = function()
-                                openCraftingMenu(craftingIndex)
-                            end,
-                            canInteract = function()
-                                return isCorrectJob(craftingIndex)
-                            end,
-                        },
-                    },
-                })
-                targetZones[#targetZones + 1] = id
-            end
-        end
-    end
+    -- Las zonas de crafteo se manejan desde marc_crafting
+    -- No necesitamos crear zonas adicionales aquí
 end)
 
 AddEventHandler('onResourceStop', function(res)
@@ -279,42 +263,8 @@ local function openMenu()
     return true
 end
 
--- Función para abrir el menú de crafteo
-local function openCraftingMenu(craftingIndex)
-    local crafting = Config.CraftingPoints[craftingIndex]
-    if not crafting then return false end
-    
-    -- Verificar que el jugador tiene el trabajo correcto
-    if not isCorrectJob(craftingIndex) then
-        if lib and lib.notify then
-            lib.notify({
-                title = 'Acceso Denegado',
-                description = 'Solo los empleados de esta tienda pueden usar el crafteo',
-                type = 'error',
-                duration = 3000,
-            })
-        end
-        return false
-    end
-    
-    -- Verificar que está de servicio
-    if not isOnDuty(craftingIndex) then
-        if lib and lib.notify then
-            lib.notify({
-                title = 'Acceso Denegado',
-                description = 'Debes estar de servicio para usar el crafteo',
-                type = 'error',
-                duration = 3000,
-            })
-        end
-        return false
-    end
-    
-    -- Abrir el menú de crafteo usando el sistema de crafting
-    TriggerEvent('marc_crafting:client:openCraftingMenu', crafting.craftingType)
-    
-    return true
-end
+-- Las funciones de crafteo se manejan desde marc_crafting
+-- No necesitamos funciones adicionales aquí
 
 -- Comando para abrir el menú de tienda general (llamado desde el sistema unificado de F5 en marc_armory)
 RegisterCommand('generalstore_menu', function()
