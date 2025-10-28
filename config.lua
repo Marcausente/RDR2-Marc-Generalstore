@@ -3,7 +3,7 @@ Config = Config or {}
 -- Lista de tiendas generales configurables con sus trabajos específicos
 Config.GeneralStores = {
     {
-        name = 'General Store Valentine',
+        name = 'Tienda de Mile',
         jobName = 'vlstore',
         enabled = true,
         blip = vector3(-322.11, 803.78, 117.88),
