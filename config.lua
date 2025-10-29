@@ -6,16 +6,16 @@ Config.GeneralStores = {
         name = 'Tienda de Mile',
         jobName = 'vlstore',
         enabled = true,
-        blip = vector3(-322.11, 803.78, 117.88),
+        blip = vector3(-322.35, 803.78, 117.88),
         servicePoint = vector3(-324.15, 802.80, 117.88),
         radius = 2.0,
     },
     {
-        name = 'General Store Rhodes',
+        name = 'Tienda de Pelos',
         jobName = 'rhstore',
         enabled = true,
-        blip = vector3(1326.60, -1322.06, 77.89),
-        servicePoint = vector3(1326.60, -1322.06, 77.89),
+        blip = vector3(1329.14, -1293.34, 77.49),
+        servicePoint = vector3(1331.38, -1293.73, 77.21),
         radius = 2.0,
     },
 }
@@ -23,7 +23,7 @@ Config.GeneralStores = {
 -- Datos del blip
 Config.Blip = {
     label = 'Tienda General',
-    sprite = 'blip_store',
+    sprite = 'blip_shop_store',
     scale = 1.0,
     openColor = 6,   -- verde
     closedColor = 31,  -- rojo
@@ -33,7 +33,7 @@ Config.Blip = {
 
 -- Textos utilizados en la UI/notificaciones
 Config.Texts = {
-    prompt = 'E - Entrar/Salir de servicio',
+    prompt = 'Entrar/Salir de servicio',
     onDuty = 'Has entrado de servicio',
     offDuty = 'Has salido de servicio',
     wrongJob = 'No perteneces a esta tienda',
@@ -68,10 +68,19 @@ Config.Storage = {
         jobName = 'vlstore',
     },
     {
-        name = 'Rhodes Almacen General',
-        coords = vector3(1326.60, -1322.06, 77.89),
+        name = 'Rhodes Almacen Productos',
+        coords = vector3(1326.97, -1288.29, 77.21),
         radius = 1.5,
-        stashName = 'rh_generalstore_storage',
+        stashName = 'rh_generalstore_products_storage',
+        maxWeight = 100000,
+        slots = 50,
+        jobName = 'rhstore',
+    },
+    {
+        name = 'Rhodes Almacen Ingredientes',
+        coords = vector3(1330.60, -1295.07, 77.21),
+        radius = 1.5,
+        stashName = 'rh_generalstore_ingredients_storage',
         maxWeight = 100000,
         slots = 50,
         jobName = 'rhstore',

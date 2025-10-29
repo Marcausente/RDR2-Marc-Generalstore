@@ -46,7 +46,7 @@ local function createGeneralStoreBlip(coords, label, isOpen)
 
     if type(BlipAddForCoords) == 'function' then
         blip = BlipAddForCoords(joaat('BLIP_STYLE_CREATOR_DEFAULT'), x, y, z)
-        local sprite = (Config.Blip and Config.Blip.sprite) or 'blip_store'
+        local sprite = (Config.Blip and Config.Blip.sprite) or 'blip_shop_store'
         if sprite and type(SetBlipSprite) == 'function' then
             pcall(SetBlipSprite, blip, joaat(sprite))
         end
@@ -60,7 +60,7 @@ local function createGeneralStoreBlip(coords, label, isOpen)
     else
         -- Fallback para entornos sin natives modernos
         blip = Citizen.InvokeNative(0x554D9D53F696D002, 1664425300, x, y, z)
-        Citizen.InvokeNative(0x74F74D3207ED525C, blip, joaat('blip_store'))
+        Citizen.InvokeNative(0x74F74D3207ED525C, blip, joaat('blip_shop_store'))
         Citizen.InvokeNative(0x662D364ABF16DE2F, blip, 1.0)
     end
 
