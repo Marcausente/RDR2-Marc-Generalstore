@@ -297,48 +297,70 @@ end)
 RSGCore.Functions.CreateCallback('marc_generalstores:server:GetEmployees', function(source, cb, jobname)
     local src = source
     if not isStoreBoss(src, jobname) then 
-        cb({})
+        -- Permitir al menos verse a sí mismo si no es boss
+        local selfPlayer = RSGCore.Functions.GetPlayer(src)
+        if selfPlayer and selfPlayer.PlayerData.job and selfPlayer.PlayerData.job.name == jobname then
+            local grade = selfPlayer.PlayerData.job.grade or { name = 'Sin rango', level = 0 }
+            cb({
+                {
+                    empSource = selfPlayer.PlayerData.citizenid,
+                    grade = grade,
+                    isboss = selfPlayer.PlayerData.job.isboss,
+                    name = (selfPlayer.PlayerData.job.onduty and '🟢 ' or '❌ ') .. selfPlayer.PlayerData.charinfo.firstname .. ' ' .. selfPlayer.PlayerData.charinfo.lastname
+                }
+            })
+        else
+            cb({})
+        end
         return 
     end
     
     local employees = {}
-    local db = GetMySQL()
-    if not db then
-        cb({})
-        return
+    local added = {}
+    
+    -- Primero: jugadores online con ese job
+    for _, id in pairs(RSGCore.Functions.GetPlayers()) do
+        local ply = RSGCore.Functions.GetPlayer(id)
+        if ply and ply.PlayerData.job and ply.PlayerData.job.name == jobname then
+            employees[#employees+1] = {
+                empSource = ply.PlayerData.citizenid,
+                grade = ply.PlayerData.job.grade,
+                isboss = ply.PlayerData.job.isboss,
+                name = '🟢 ' .. ply.PlayerData.charinfo.firstname .. ' ' .. ply.PlayerData.charinfo.lastname
+            }
+            added[ply.PlayerData.citizenid] = true
+        end
     end
     
-    -- Obtener todos los jugadores y filtrar por job usando JSON
-    local players = db.query.await("SELECT * FROM `players`", {})
-    if players and #players > 0 then
-        for _, value in pairs(players) do
-            local jobData = json.decode(value.job)
-            -- Verificar que el job.name coincida exactamente
-            if jobData and jobData.name == jobname then
-                local isOnline = RSGCore.Functions.GetPlayerByCitizenId(value.citizenid)
-                
-                if isOnline then
-                    employees[#employees+1] = {
-                        empSource = isOnline.PlayerData.citizenid,
-                        grade = isOnline.PlayerData.job.grade,
-                        isboss = isOnline.PlayerData.job.isboss,
-                        name = '🟢 ' .. isOnline.PlayerData.charinfo.firstname .. ' ' .. isOnline.PlayerData.charinfo.lastname
-                    }
-                else
-                    local charInfo = json.decode(value.charinfo)
-                    employees[#employees+1] = {
-                        empSource = value.citizenid,
-                        grade = jobData.grade,
-                        isboss = jobData.isboss,
-                        name = '❌ ' .. charInfo.firstname .. ' ' .. charInfo.lastname
-                    }
+    -- Luego: completar con jugadores offline desde la BD
+    local db = GetMySQL()
+    if db then
+        local rows = db.query.await("SELECT citizenid, job, charinfo FROM `players` WHERE job LIKE ?", { '%"name":"' .. jobname .. '"%' })
+        if rows and #rows > 0 then
+            for _, value in pairs(rows) do
+                if not added[value.citizenid] then
+                    local jobData = json.decode(value.job)
+                    if jobData and jobData.name == jobname then
+                        local charInfo = json.decode(value.charinfo)
+                        employees[#employees+1] = {
+                            empSource = value.citizenid,
+                            grade = jobData.grade,
+                            isboss = jobData.isboss,
+                            name = '❌ ' .. (charInfo and (charInfo.firstname .. ' ' .. charInfo.lastname) or 'Desconocido')
+                        }
+                        added[value.citizenid] = true
+                    end
                 end
             end
         end
-        table.sort(employees, function(a, b)
-            return a.grade.level > b.grade.level
-        end)
     end
+    
+    table.sort(employees, function(a, b)
+        local ag = (a.grade and a.grade.level) or 0
+        local bg = (b.grade and b.grade.level) or 0
+        return ag > bg
+    end)
+    
     cb(employees)
 end)
 
@@ -584,7 +606,9 @@ RegisterNetEvent('marc_generalstores:server:GradeUpdate', function(data)
     
     if Employee then
         if Employee.Functions.SetJob(jobName, data.grade) then
-            local gradeName = RSGCore.Shared.Jobs[jobName].grades[tostring(data.grade)].name
+            local sharedJob = RSGCore.Shared.Jobs and RSGCore.Shared.Jobs[jobName]
+            local gradeInfo = sharedJob and sharedJob.grades and sharedJob.grades[tostring(data.grade)] or { name = ('Rango ' .. tostring(data.grade)) }
+            local gradeName = gradeInfo.name or ('Rango ' .. tostring(data.grade))
             TriggerClientEvent('ox_lib:notify', src, {
                 title = 'Cambio de Rango',
                 description = 'Has cambiado el rango a ' .. gradeName,
@@ -619,8 +643,10 @@ RegisterNetEvent('marc_generalstores:server:GradeUpdate', function(data)
         end
         local player = db.query.await('SELECT * FROM players WHERE citizenid = ? LIMIT 1', { data.cid })
         if player and player[1] ~= nil then
-            local jobData = json.decode(player[1].job)
-            jobData.grade = RSGCore.Shared.Jobs[jobName].grades[tostring(data.grade)]
+            local jobData = json.decode(player[1].job) or {}
+            local sharedJob = RSGCore.Shared.Jobs and RSGCore.Shared.Jobs[jobName]
+            local gradeInfo = sharedJob and sharedJob.grades and sharedJob.grades[tostring(data.grade)] or { name = ('Rango ' .. tostring(data.grade)) }
+            jobData.grade = gradeInfo
             jobData.grade.level = data.grade
             db.update('UPDATE players SET job = ? WHERE citizenid = ?', { json.encode(jobData), data.cid })
             TriggerClientEvent('ox_lib:notify', src, {
