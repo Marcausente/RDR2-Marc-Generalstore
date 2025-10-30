@@ -285,3 +285,398 @@ RegisterNetEvent('marc_generalstores:client:updateState', function(index, isOpen
 
     blips[index] = createGeneralStoreBlip(t.blip, label, openState[index])
 end)
+
+------------------------------------------
+-- BOSSMENU - Sistema de gestión de tienda general
+------------------------------------------
+
+-- Verificar si es encargado (rango 2) de un job específico
+local function isStoreBoss(jobName)
+    local data = RSGCore.Functions.GetPlayerData()
+    if not data or not data.job then return false end
+    
+    if not jobName then return false end
+    
+    return data.job.name == jobName and data.job.grade.level == 2 and data.job.isboss
+end
+
+-- Formatear números con comas
+local function comma_value(amount)
+    local formatted = tostring(amount)
+    while true do
+        formatted, k = string.gsub(formatted, "^(-?%d+)(%d%d%d)", '%1,%2')
+        if (k == 0) then
+            break
+        end
+    end
+    return formatted
+end
+
+-- Coordenadas de bossmenu para cada tienda
+local bossMenuZones = {
+    ['vlstore'] = vector3(-323.13, 804.53, 118.14),
+    ['rhstore'] = vector3(1329.11, -1293.13, 77.36),
+}
+
+-- Crear zonas de interacción para el bossmenu de cada tienda
+CreateThread(function()
+    Wait(500)
+    
+    for i, store in pairs(Config.GeneralStores or {}) do
+        if store.enabled and store.jobName and bossMenuZones[store.jobName] then
+            local bossCoords = bossMenuZones[store.jobName]
+            local jobName = store.jobName
+            
+            exports.ox_target:addSphereZone({
+                coords = vec3(bossCoords.x, bossCoords.y, bossCoords.z),
+                radius = 2.0,
+                debug = false,
+                options = {
+                    {
+                        name = 'marc_generalstores:bossmenu:' .. jobName,
+                        icon = 'fa-solid fa-briefcase',
+                        label = 'Abrir Menú de Encargado',
+                        distance = 2.5,
+                        onSelect = function()
+                            if isStoreBoss(jobName) then
+                                TriggerEvent('marc_generalstores:client:OpenBossMenu', jobName)
+                            else
+                                if lib and lib.notify then
+                                    lib.notify({
+                                        title = 'Acceso Denegado',
+                                        description = 'Solo los encargados pueden acceder a este menú',
+                                        type = 'error',
+                                        duration = 3000,
+                                    })
+                                end
+                            end
+                        end,
+                        canInteract = function()
+                            return isStoreBoss(jobName)
+                        end,
+                    },
+                },
+            })
+        end
+    end
+end)
+
+-- Menú principal del bossmenu
+RegisterNetEvent('marc_generalstores:client:OpenBossMenu', function(jobName)
+    -- Si no se pasa jobName, intentar obtenerlo del job actual del jugador
+    if not jobName then
+        local data = RSGCore.Functions.GetPlayerData()
+        if data and data.job then
+            jobName = data.job.name
+        else
+            return
+        end
+    end
+    
+    if not isStoreBoss(jobName) then
+        if lib and lib.notify then
+            lib.notify({
+                title = 'Acceso Denegado',
+                description = 'Solo los encargados pueden acceder a este menú',
+                type = 'error',
+                duration = 3000,
+            })
+        end
+        return
+    end
+    
+    RSGCore.Functions.TriggerCallback('marc_generalstores:server:GetAccount', function(businessMoney)
+        lib.registerContext({
+            id = 'generalstore_boss_mainmenu_' .. jobName,
+            title = 'Menú de Encargado',
+            options = {
+                {
+                    title = 'Dinero del Negocio',
+                    description = 'Dinero disponible: $' .. comma_value(businessMoney),
+                    icon = 'fa-solid fa-sack-dollar',
+                    disabled = true,
+                },
+                {
+                    title = 'Sacar Dinero',
+                    description = 'Retirar dinero de la caja del negocio',
+                    icon = 'fa-solid fa-money-bill-transfer',
+                    event = 'marc_generalstores:client:WithdrawMoney',
+                    args = { money = businessMoney, jobName = jobName },
+                    arrow = true,
+                },
+                {
+                    title = 'Lista de Empleados',
+                    description = 'Ver y gestionar empleados',
+                    icon = 'fa-solid fa-list',
+                    event = 'marc_generalstores:client:EmployeeList',
+                    args = jobName,
+                    arrow = true,
+                },
+                {
+                    title = 'Contratar Empleado',
+                    description = 'Contratar un jugador cercano',
+                    icon = 'fa-solid fa-user-plus',
+                    event = 'marc_generalstores:client:HireMenu',
+                    args = jobName,
+                    arrow = true,
+                },
+            }
+        })
+        lib.showContext('generalstore_boss_mainmenu_' .. jobName)
+    end, jobName)
+end)
+
+-- Sacar dinero
+RegisterNetEvent('marc_generalstores:client:WithdrawMoney', function(data)
+    local money = type(data) == 'table' and data.money or data
+    local jobName = type(data) == 'table' and data.jobName or nil
+    
+    if not jobName then
+        local playerData = RSGCore.Functions.GetPlayerData()
+        if playerData and playerData.job then
+            jobName = playerData.job.name
+        else
+            return
+        end
+    end
+    
+    local input = lib.inputDialog('Sacar Dinero - Disponible: $' .. comma_value(money), {
+        {
+            label = 'Cantidad',
+            type = 'number',
+            required = true,
+            icon = 'fa-solid fa-dollar-sign',
+            min = 1,
+            max = money
+        },
+    })
+    
+    if not input then return end
+    
+    local amount = tonumber(input[1])
+    if amount and amount > 0 and amount <= money then
+        TriggerServerEvent('marc_generalstores:server:withdrawMoney', amount, jobName)
+    else
+        if lib and lib.notify then
+            lib.notify({
+                title = 'Error',
+                description = 'Cantidad inválida',
+                type = 'error',
+                duration = 3000,
+            })
+        end
+    end
+end)
+
+-- Lista de empleados
+RegisterNetEvent('marc_generalstores:client:EmployeeList', function(jobName)
+    if not jobName then
+        local playerData = RSGCore.Functions.GetPlayerData()
+        if playerData and playerData.job then
+            jobName = playerData.job.name
+        else
+            return
+        end
+    end
+    
+    -- Crear menú inmediatamente con el propio jugador para evitar cierre
+    local baseOptions = {}
+    local playerData = RSGCore.Functions.GetPlayerData()
+    if playerData and playerData.job and playerData.job.name == jobName then
+        local gradeName = (playerData.job.grade and playerData.job.grade.name) or 'Sin rango'
+        local gradeLevel = (playerData.job.grade and playerData.job.grade.level) or 0
+        local selfEntry = {
+            empSource = playerData.citizenid,
+            grade = { name = gradeName, level = gradeLevel },
+            isboss = playerData.job.isboss,
+            name = (playerData.job.onduty and '🟢 ' or '❌ ') .. playerData.charinfo.firstname .. ' ' .. playerData.charinfo.lastname
+        }
+        baseOptions[#baseOptions + 1] = {
+            title = selfEntry.name,
+            description = selfEntry.grade.name .. ' (Rango: ' .. selfEntry.grade.level .. ')',
+            icon = 'fa-solid fa-circle-user',
+            onSelect = function()
+                TriggerEvent('marc_generalstores:client:ManageEmployee', { player = selfEntry, work = { name = jobName } })
+            end,
+            arrow = true,
+        }
+    end
+    if #baseOptions == 0 then
+        baseOptions[#baseOptions + 1] = { title = 'Cargando empleados...', disabled = true }
+    end
+
+    lib.registerContext({
+        id = 'generalstore_employeelist_menu_' .. jobName,
+        title = 'Lista de Empleados',
+        menu = 'generalstore_boss_mainmenu_' .. jobName,
+        position = 'top-right',
+        options = baseOptions
+    })
+    lib.showContext('generalstore_employeelist_menu_' .. jobName)
+
+    -- Cargar desde servidor y refrescar menú al llegar los datos
+    RSGCore.Functions.TriggerCallback('marc_generalstores:server:GetEmployees', function(result)
+        local options = {}
+        if type(result) ~= 'table' then result = {} end
+        local already = {}
+        -- evitar duplicar self
+        if playerData then already[playerData.citizenid] = true end
+        for _, v in pairs(result) do
+            local gradeName = (v.grade and v.grade.name) or 'Sin rango'
+            local gradeLevel = (v.grade and v.grade.level) or 0
+            already[v.empSource] = true
+            options[#options + 1] = {
+                title = v.name,
+                description = gradeName .. ' (Rango: ' .. gradeLevel .. ')',
+                icon = 'fa-solid fa-circle-user',
+                onSelect = function()
+                    TriggerEvent('marc_generalstores:client:ManageEmployee', { player = v, work = { name = jobName } })
+                end,
+                arrow = true,
+            }
+        end
+
+        -- reañadir self si por alguna razón no está
+        if playerData and not already[playerData.citizenid] and playerData.job and playerData.job.name == jobName then
+            local gradeName = (playerData.job.grade and playerData.job.grade.name) or 'Sin rango'
+            local gradeLevel = (playerData.job.grade and playerData.job.grade.level) or 0
+            local selfEntry = {
+                empSource = playerData.citizenid,
+                grade = { name = gradeName, level = gradeLevel },
+                isboss = playerData.job.isboss,
+                name = (playerData.job.onduty and '🟢 ' or '❌ ') .. playerData.charinfo.firstname .. ' ' .. playerData.charinfo.lastname
+            }
+            options[#options + 1] = {
+                title = selfEntry.name,
+                description = selfEntry.grade.name .. ' (Rango: ' .. selfEntry.grade.level .. ')',
+                icon = 'fa-solid fa-circle-user',
+                onSelect = function()
+                    TriggerEvent('marc_generalstores:client:ManageEmployee', { player = selfEntry, work = { name = jobName } })
+                end,
+                arrow = true,
+            }
+        end
+
+        if #options == 0 then
+            options[#options + 1] = { title = 'Sin empleados', description = 'No hay empleados registrados', disabled = true }
+        end
+
+        lib.registerContext({
+            id = 'generalstore_employeelist_menu_' .. jobName,
+            title = 'Lista de Empleados',
+            menu = 'generalstore_boss_mainmenu_' .. jobName,
+            position = 'top-right',
+            options = options
+        })
+        lib.showContext('generalstore_employeelist_menu_' .. jobName)
+    end, jobName)
+end)
+
+-- Gestionar empleado
+RegisterNetEvent('marc_generalstores:client:ManageEmployee', function(data)
+    local jobName = (data and data.work and data.work.name) or nil
+    if not jobName then return end
+    
+    -- Verificar si el job existe en RSGCore.Shared.Jobs
+    local jobGrades = nil
+    if RSGCore.Shared.Jobs[jobName] and RSGCore.Shared.Jobs[jobName].grades then
+        jobGrades = RSGCore.Shared.Jobs[jobName].grades
+    else
+        -- Fallback: usar grades por defecto para tiendas generales
+        jobGrades = {
+            ['0'] = { name = 'Empleado', payment = 5 },
+            ['1'] = { name = 'Vendedor', payment = 10 },
+            ['2'] = { name = 'Encargado', isboss = true, payment = 20 },
+        }
+    end
+    
+    if not jobGrades then return end
+    
+    local options = {}
+    
+    -- Crear una tabla temporal para ordenar los grades
+    local sortedGrades = {}
+    for k, v in pairs(jobGrades) do
+        table.insert(sortedGrades, { key = k, value = v, level = tonumber(k) })
+    end
+    
+    -- Ordenar por nivel de rango (mayor a menor)
+    table.sort(sortedGrades, function(a, b)
+        return a.level > b.level
+    end)
+    
+    -- Crear las opciones en orden
+    for _, grade in ipairs(sortedGrades) do
+        options[#options + 1] = {
+            title = 'Cambiar a ' .. grade.value.name,
+            description = 'Rango: ' .. grade.key,
+            icon = 'fa-solid fa-file-pen',
+            serverEvent = 'marc_generalstores:server:GradeUpdate',
+            args = { cid = data.player.empSource, grade = grade.level, gradename = grade.value.name, jobName = jobName }
+        }
+    end
+    
+    options[#options + 1] = {
+        title = 'Despedir Empleado',
+        icon = 'fa-solid fa-user-large-slash',
+        serverEvent = 'marc_generalstores:server:FireEmployee',
+        args = { cid = data.player.empSource, jobName = jobName },
+        iconColor = 'red'
+    }
+    
+    lib.registerContext({
+        id = 'generalstore_manageemployee_menu_' .. jobName,
+        title = 'Gestionar Empleado',
+        menu = 'generalstore_employeelist_menu_' .. jobName,
+        onBack = function() end,
+        position = 'top-right',
+        options = options
+    })
+    lib.showContext('generalstore_manageemployee_menu_' .. jobName)
+end)
+
+-- Menú de contratación
+RegisterNetEvent('marc_generalstores:client:HireMenu', function(jobName)
+    if not jobName then
+        local playerData = RSGCore.Functions.GetPlayerData()
+        if playerData and playerData.job then
+            jobName = playerData.job.name
+        else
+            return
+        end
+    end
+    
+    RSGCore.Functions.TriggerCallback('marc_generalstores:getplayers', function(players)
+        local options = {}
+        for _, v in pairs(players) do
+            if v and v.sourceplayer ~= GetPlayerServerId(PlayerId()) then
+                options[#options + 1] = {
+                    title = v.name,
+                    description = 'ID: ' .. v.sourceplayer .. ' - CitizenID: ' .. v.citizenid,
+                    icon = 'fa-solid fa-user-check',
+                    serverEvent = 'marc_generalstores:server:HireEmployee',
+                    args = { player = v.sourceplayer, jobName = jobName },
+                    arrow = true
+                }
+            end
+        end
+        
+        if #options == 0 then
+            options[#options + 1] = {
+                title = 'Sin jugadores cercanos',
+                description = 'No hay jugadores cerca para contratar (máx. 10 metros)',
+                disabled = true,
+            }
+        end
+        
+        lib.registerContext({
+            id = 'generalstore_hireemployees_menu_' .. jobName,
+            title = 'Contratar Empleado',
+            menu = 'generalstore_boss_mainmenu_' .. jobName,
+            onBack = function() end,
+            position = 'top-right',
+            options = options
+        })
+        lib.showContext('generalstore_hireemployees_menu_' .. jobName)
+    end)
+end)

@@ -23,6 +23,7 @@ dependencies {
     'rsg-core',
     'ox_lib',
     'ox_target',
+    'oxmysql',
 }
 
 lua54 'yes'
